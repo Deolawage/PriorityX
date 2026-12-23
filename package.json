@@ -1,0 +1,27 @@
+{
+  "name": "priorityx",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/core",
+    "packages/cli",
+    "packages/web-dashboard",
+    "packages/browser-extension"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "test:core": "npm run test --workspace @priorityx/core"
+  },
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "devDependencies": {
+    "jest": "30.2.0"
+  },
+  "overrides": {
+    "glob": "14.0.6",
+    "minimatch": "11.0.22"
+  }
+}
