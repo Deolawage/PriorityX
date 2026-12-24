@@ -1,2 +1,1 @@
-//Index.js 
-export {};
+export { parseHostname } from "./domain/domain.js";
