@@ -37,7 +37,7 @@ function validateCanonicalDomain(domain) {
   };
 }
 
-function validateBlocklist(blocklist) {
+export function validateBlocklist(blocklist) {
   if (!Array.isArray(blocklist)) {
     return failure("BLOCKLIST_NOT_ARRAY");
   }
