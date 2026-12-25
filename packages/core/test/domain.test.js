@@ -1,6 +1,6 @@
 //domain.test.js
 
-import { parseHostname } from "@priorityx/core";
+import { matchesDomain, parseHostname } from "@priorityx/core";
 
 function expectError(input, code) {
   const result = parseHostname(input);
@@ -238,5 +238,64 @@ describe("parseHostname", () => {
       ok: true,
       value: "xn--invalid.example"
     });
+  });
+});
+
+describe("matchesDomain", () => {
+  test.each([
+    ["example.com", "example.com", true],
+    ["www.example.com", "example.com", true],
+    ["shop.example.com", "example.com", true],
+    ["deep.shop.example.com", "example.com", true],
+    ["notexample.com", "example.com", false],
+    ["example.org", "example.com", false],
+    ["example.com.ng", "example.com", false],
+    ["shop.example.org", "example.com", false],
+    ["xn--bcher-kva.de", "xn--bcher-kva.de", true],
+    ["www.xn--bcher-kva.de", "xn--bcher-kva.de", true]
+  ])("matches %s against %s", (hostname, domain, expected) => {
+    expect(matchesDomain(hostname, domain)).toBe(expected);
+  });
+
+  test.each([
+    ["Example.com", "example.com"],
+    ["example.com.", "example.com"],
+    ["https://example.com", "example.com"],
+    ["BÜCHER.de", "xn--bcher-kva.de"],
+    ["127.0.0.1", "example.com"],
+    ["example..com", "example.com"],
+    ["example.com", "Example.com"],
+    ["example.com", "example.com."],
+    ["example.com", "https://example.com"],
+    ["example.com", "BÜCHER.de"],
+    ["example.com", "127.0.0.1"],
+    ["example.com", "example..com"]
+  ])("rejects non-canonical input %s against %s", (hostname, domain) => {
+    expect(matchesDomain(hostname, domain)).toBe(false);
+  });
+
+  test.each([
+    [null, "example.com"],
+    [undefined, "example.com"],
+    [42, "example.com"],
+    [{}, "example.com"],
+    ["example.com", null],
+    ["example.com", undefined],
+    ["example.com", 42],
+    ["example.com", {}]
+  ])("returns false for invalid argument types", (hostname, domain) => {
+    expect(matchesDomain(hostname, domain)).toBe(false);
+  });
+
+  test("does not normalize canonical input", () => {
+    expect(matchesDomain("www.Example.com", "example.com")).toBe(false);
+    expect(matchesDomain("www.example.com", "Example.com")).toBe(false);
+    expect(matchesDomain("www.example.com.", "example.com")).toBe(false);
+  });
+
+  test("uses DNS label boundaries", () => {
+    expect(matchesDomain("notexample.com", "example.com")).toBe(false);
+    expect(matchesDomain("example.com.evil", "example.com")).toBe(false);
+    expect(matchesDomain("badexample.com", "example.com")).toBe(false);
   });
 });

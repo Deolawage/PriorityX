@@ -256,3 +256,28 @@ export function parseHostname(input) {
     value: asciiHostname
   };
 }
+
+//parseCanonicalHostname attempts to parse the input as a hostname and ensures that the parsed value matches the original input. If the parsing is successful and the values match, it returns the canonical hostname; otherwise, it returns null.
+function parseCanonicalHostname(input) {
+  const result = parseHostname(input);
+
+  if (!result.ok || result.value !== input) {
+    return null;
+  }
+
+  return result.value;
+}
+
+export function matchesDomain(hostname, domain) {
+  const canonicalHostname = parseCanonicalHostname(hostname);
+  const canonicalDomain = parseCanonicalHostname(domain);
+
+  if (canonicalHostname === null || canonicalDomain === null) {
+    return false;
+  }
+
+  return (
+    canonicalHostname === canonicalDomain ||
+    canonicalHostname.endsWith(`.${canonicalDomain}`)
+  );
+}
