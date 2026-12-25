@@ -1,6 +1,7 @@
 import {
   addDomain,
   evaluatePolicy,
+  evaluateSchedule,
   hasDomain,
   matchesDomain,
   parseHostname,
@@ -14,4 +15,5 @@ test("exports the core public API from the package entry point", () => {
   expect(typeof removeDomain).toBe("function");
   expect(typeof hasDomain).toBe("function");
   expect(typeof evaluatePolicy).toBe("function");
+  expect(typeof evaluateSchedule).toBe("function");
 });
