@@ -3,6 +3,7 @@ import * as core from "@priorityx/core";
 
 const EXPECTED_PUBLIC_EXPORTS = [
   "addDomain",
+  "createDefaultConfiguration",
   "evaluatePolicy",
   "evaluateSchedule",
   "evaluateWebsiteAccess",
@@ -10,7 +11,8 @@ const EXPECTED_PUBLIC_EXPORTS = [
   "hasDomain",
   "matchesDomain",
   "parseHostname",
-  "removeDomain"
+  "removeDomain",
+  "validateConfiguration"
 ];
 
 function expectFailure(result, code) {
@@ -35,6 +37,7 @@ describe("core public API", () => {
     expect(core.validateSchedule).toBeUndefined();
     expect(core.validateCurrentTime).toBeUndefined();
     expect(core.validateProtection).toBeUndefined();
+    expect(core.validateConfigurationObject).toBeUndefined();
   });
 });
 

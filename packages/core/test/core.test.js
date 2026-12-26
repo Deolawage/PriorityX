@@ -1,6 +1,7 @@
 //PriorityX Core - Public API Tests
 import {
   addDomain,
+  createDefaultConfiguration,
   evaluatePolicy,
   evaluateSchedule,
   evaluateWebsiteAccess,
@@ -8,7 +9,8 @@ import {
   hasDomain,
   matchesDomain,
   parseHostname,
-  removeDomain
+  removeDomain,
+  validateConfiguration
 } from "@priorityx/core";
 
 test("exports the core public API from the package entry point", () => {
@@ -21,4 +23,6 @@ test("exports the core public API from the package entry point", () => {
   expect(typeof evaluateSchedule).toBe("function");
   expect(typeof evaluateWebsiteAccess).toBe("function");
   expect(typeof getProtectionStatus).toBe("function");
+  expect(typeof createDefaultConfiguration).toBe("function");
+  expect(typeof validateConfiguration).toBe("function");
 });

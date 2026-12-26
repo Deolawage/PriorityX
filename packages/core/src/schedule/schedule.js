@@ -102,7 +102,7 @@ function validatePeriod(period) {
   };
 }
 
-function validateSchedule(schedule) {
+export function validateSchedule(schedule) {
   if (
     !isPlainObject(schedule) ||
     !hasOnlyKeys(schedule, SCHEDULE_KEYS)

@@ -62,7 +62,7 @@ function validateInput(input) {
   };
 }
 
-function validateProtection(protection) {
+export function validateProtection(protection) {
   if (
     !isPlainObject(protection) ||
     !hasOnlyKeys(protection, PROTECTION_KEYS)
