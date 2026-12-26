@@ -1,9 +1,12 @@
+//PriorityX Core - Integration Tests
 import * as core from "@priorityx/core";
 
 const EXPECTED_PUBLIC_EXPORTS = [
   "addDomain",
   "evaluatePolicy",
   "evaluateSchedule",
+  "evaluateWebsiteAccess",
+  "getProtectionStatus",
   "hasDomain",
   "matchesDomain",
   "parseHostname",
@@ -31,6 +34,7 @@ describe("core public API", () => {
     expect(core.validateCanonicalHostname).toBeUndefined();
     expect(core.validateSchedule).toBeUndefined();
     expect(core.validateCurrentTime).toBeUndefined();
+    expect(core.validateProtection).toBeUndefined();
   });
 });
 
