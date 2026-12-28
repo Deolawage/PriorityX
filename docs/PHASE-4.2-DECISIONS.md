@@ -287,20 +287,27 @@ Initial storage locations:
 - Linux: `~/.local/share/priorityx/`
 - Windows: `%LOCALAPPDATA%\PriorityX\`
 - Android: application-private internal storage.
-- Browser extension: platform-specific extension storage accessed through the authorized configuration-service architecture.
+- Browser extension: platform-specific extension storage may be used for temporary configuration caching, but must not become an independent authoritative configuration store.
 
 ### Architectural constraints
 
 - Shared core logic must not contain operating-system-specific filesystem paths.
 - Storage adapters are responsible for resolving and accessing platform-specific locations.
-- Storage must be restricted to the owning user or authorized service.
+- Authoritative storage must be restricted to the owning user or authorized service.
+- Browser extensions must retrieve authoritative configuration through the authorized configuration-service architecture.
+- Extension storage may hold a temporary copy of configuration and its associated revision metadata.
+- Extension caches must be treated as potentially outdated and must never independently modify authoritative configuration.
+- Configuration changes originating from an extension must be submitted through the authorized configuration-service communication mechanism.
+- An independently installed extension must not automatically be considered part of an existing PriorityX installation. It must establish an authorized relationship with the relevant configuration service before accessing or modifying that installation's configuration.
 
 ### Unresolved details
 
-- Exact directory layout.
-- Browser extension storage ownership.
+- Exact directory and file layout.
+- Browser extension cache format and lifecycle.
+- Native messaging host installation and registration.
 - Platform-specific storage permissions.
-- Installation and migration behaviour.
+- Installation, pairing, and migration behaviour.
+- Behaviour when the configuration service is unavailable.
 
 ## Decision 4.2.12 — Single-Instance Configuration Service
 
@@ -895,7 +902,7 @@ Additional constraints:
 
 ## Decision 4.2.38 — Automatic Recovery Only When Unambiguous
 
-**Decision:** Automatic transaction recovery is permitted only when the available evidence establishes one unambiguous safe outcome.
+**Decision:** Automatic transaction recovery is permitted only when the available evidence establishes one unambiguous safe outcome. Automatic transaction recovery must not be interpreted as authorization to restore an older user configuration from backup without explicit user approval.
 
 ### Approved scope
 
@@ -908,21 +915,43 @@ On startup, the recovery process must inspect relevant:
 - Initialization metadata.
 - Integrity information.
 
-Automatic recovery may proceed only when the recorded transaction state and integrity checks establish an unambiguous outcome.
+Automatic recovery may proceed only when the recorded transaction state and integrity checks establish an unambiguous outcome under the approved transaction protocol.
 
-If the state is ambiguous:
+Automatic transaction recovery is limited to reconciling interrupted persistence operations with the transaction journal's durable commit decision.
+
+The following distinction is mandatory.
+
+**A. Interrupted transaction recovery**
+
+- If the journal establishes that a transaction did not commit, recovery must preserve the previous committed configuration as authoritative.
+- If the journal establishes that a transaction committed, recovery must reconcile the active configuration and revision metadata with that committed state.
+- Such reconciliation may occur automatically when the journal and integrity evidence establish an unambiguous outcome.
+- Recovery must not silently choose an older backup merely because it is valid.
+
+**B. Corrupted active configuration and backup restoration**
+
+- If the active configuration is corrupted and recovery requires selecting an older backup as the replacement configuration, the explicit user-approval requirements in Decision 4.2.8 apply.
+- The system must identify and verify eligible backups.
+- The user must be informed about the selected backup and the possibility of losing newer configuration changes.
+- Restoration must not proceed until the user explicitly approves it.
+- A successful restoration must create a new monotonically increasing revision and a new unique revision identifier. It must not roll revision metadata backwards to the historical revision associated with the backup.
+
+If the transaction state is ambiguous:
 
 - Affected configuration operations must stop.
 - The system must preserve available data.
 - Explicit user intervention must be required.
 - The system must not guess which configuration is correct.
 - The system must not silently discard data.
+- Automatic recovery must not bypass the approval requirements for backup restoration.
 
 ### Unresolved details
 
 - Recovery decision table.
 - Journal state interpretation.
 - Ambiguity classification.
+- Active configuration reconciliation.
+- Revision metadata reconciliation.
 - User intervention workflow.
 
 ## Decision 4.2.39 — Journal-Controlled Transaction Commit
@@ -1061,6 +1090,93 @@ The approved synchronization scope is:
 
 The same-device architecture must account for different interfaces and their platform-specific communication and storage boundaries.
 
+## 4.7 PriorityX Installation Boundary
+
+For configuration ownership purposes, a PriorityX installation represents one locally managed configuration authority domain.
+
+It consists of the configuration service and the authorized interfaces or components registered to use that service.
+
+Examples may include:
+
+- CLI.
+- Web dashboard.
+- Browser extension and its authorized native messaging host.
+- Android application components.
+
+The following constraints apply:
+
+- Components belonging to the same installation must use its single authoritative configuration service.
+- An interface does not become part of an installation merely because it is installed on the same device.
+- Independently installed components must establish an authorized relationship with the configuration service before accessing its configuration.
+- A browser extension must not create an independent authoritative configuration simply because its platform provides separate extension storage.
+- Multiple independent PriorityX installations on the same device are not automatically considered one configuration authority.
+- The exact installation registration, pairing, and discovery mechanisms remain implementation details to be specified in the supporting architecture documents.
+
+This definition establishes the logical ownership boundary without prematurely selecting platform-specific installation or registration mechanisms.
+
+## 4.8 Repository Contract Responsibilities
+
+The repository contract is the persistence boundary between the configuration service and the underlying storage implementation.
+
+It must support the persistence responsibilities required by the approved architecture, including:
+
+- Loading and retrieving persisted configuration.
+- Persisting validated configuration candidates.
+- Accessing and updating revision metadata.
+- Creating and retrieving backups.
+- Verifying persisted configuration and backup integrity.
+- Accessing and updating transaction journal records.
+- Supporting recovery-related reads and writes.
+- Reporting storage and integrity failures through a defined error contract.
+
+The repository must not become the configuration service.
+
+The following responsibilities remain outside the repository:
+
+- Interface authentication and authorization.
+- User-facing configuration commands.
+- Configuration business rules.
+- Configuration-change notifications.
+- Interface cache reconciliation.
+- User approval and recovery interaction.
+
+The repository must expose the necessary persistence capabilities without making shared core domain logic dependent on JSON files, filesystem paths, or a particular storage technology.
+
+The exact repository methods, transaction boundaries, and error types remain subject to Stage 1 implementation design and review.
+
+## 4.9 Transaction Journal Implementation Boundary
+
+Decision 4.2.40 places transaction journal and recovery implementation before the full configuration service.
+
+This ordering is intentional.
+
+The transaction journal and recovery machinery must initially be implemented as lower-level persistence components that can be tested independently.
+
+The following constraints apply:
+
+- Stage 6 must not depend on the completed configuration service from Stage 7.
+- Stage 6 must provide the transaction coordination and recovery capabilities required by the later configuration service.
+- The lower-level transaction component may receive validated persistence operations and transaction data through explicitly defined interfaces.
+- Configuration commands, interface authorization, and user-facing recovery workflows remain responsibilities of later service and integration stages.
+- Stage 7 must integrate with the already reviewed transaction and recovery components rather than reimplementing their responsibilities.
+
+The exact internal component boundaries and interfaces must be established during implementation design.
+
+## 4.10 Automatic Transaction Recovery and User Approval
+
+Automatic recovery and explicit user-approved restoration are separate operations.
+
+Automatic recovery may reconcile an interrupted transaction only when the journal's durable commit decision and integrity evidence establish an unambiguous outcome.
+
+It must not independently authorize:
+
+- Replacing a corrupted active configuration with an older backup.
+- Discarding a potentially newer valid configuration.
+- Reinitializing an installation whose initialization state is missing or corrupted.
+- Choosing between ambiguous configuration states.
+
+When recovery requires a potentially lossy restoration of an older configuration, Decision 4.2.8 applies and explicit user approval is mandatory.
+
 ---
 
 # 5. Supporting Architecture Documents
@@ -1107,7 +1223,7 @@ Phase 4.2 is complete only when:
 | Item | Status |
 |---|---|
 | Decisions 4.2.1–4.2.40 | Approved |
-| Canonical decision register | Corrected draft awaiting final review |
+| Canonical decision register | Revised full draft awaiting final review |
 | `docs/PERSISTENCE.md` | Draft awaiting review |
 | `docs/CONFIGURATION-SERVICE.md` | Draft awaiting review |
 | `docs/RECOVERY.md` | Draft awaiting review |
