@@ -38,9 +38,13 @@ This document records technical decisions made for the architecture foundation. 
 
 **Decision:** Use domain modules for domain/blocklist/policy/schedule semantics, application services for orchestration, ports for external capabilities, and platform adapters for concrete APIs.
 
-**Rationale:** This is the smallest useful separation for testability and future persistence or interface changes.
+The configuration service is the authoritative owner of configuration for one PriorityX installation. It coordinates authorized configuration operations and persistence without exposing repository access directly to interfaces.
 
-**Trade-off:** The architecture introduces several modules, but they have explicit responsibilities and avoid a single generic "service" abstraction.
+The repository is responsible for storage operations behind its contract. Transaction coordination and recovery are separate responsibilities from the repository and are integrated into the configuration service through explicit boundaries.
+
+**Rationale:** This is the smallest useful separation for testability and future persistence or interface changes. Explicit ownership boundaries prevent interfaces, application services, and storage adapters from independently becoming configuration authorities.
+
+**Trade-off:** The architecture introduces several modules with distinct responsibilities. This requires explicit composition and coordination, but avoids a single generic "service" abstraction or duplicated persistence logic.
 
 ## ADR-005: Use local JSON initially
 
@@ -48,19 +52,25 @@ This document records technical decisions made for the architecture foundation. 
 
 **Decision:** Use a versioned local JSON document as the initial persistence format behind a repository port.
 
-**Rationale:** JSON is inspectable, requires no database server, and supports local-first operation.
+The repository contract provides storage operations without exposing platform-specific filesystem behavior to the application layer.
 
-**Trade-off:** JSON has limited concurrency and no transactional query model. Atomic replacement is platform-dependent.
+Transaction coordination, journal handling, and recovery are not responsibilities of the repository itself. They operate through defined persistence boundaries and are integrated by the configuration service.
+
+**Rationale:** JSON is inspectable, requires no database server, and supports local-first operation. Keeping storage behind a repository contract allows persistence details to change without coupling domain or application logic to a particular storage implementation.
+
+**Trade-off:** JSON has limited concurrency and no transactional query model. Atomic replacement is platform-dependent, and multi-artifact transaction consistency requires additional coordination and recovery mechanisms.
 
 ## ADR-006: Permit SQLite through the repository port later
 
 **Status:** Accepted
 
-**Decision:** Define repository operations independently of JSON and allow a future SQLite implementation to replace the JSON repository.
+**Decision:** Define repository operations independently of JSON and allow a future SQLite implementation to replace the JSON repository if a concrete requirement justifies it.
 
-**Rationale:** The domain and application layers should not change when storage changes.
+SQLite is not a V1 requirement. The initial implementation uses local JSON storage.
 
-**Trade-off:** The repository contract must remain narrow and migration semantics must be designed carefully.
+**Rationale:** The domain and application layers should not change when storage changes. Keeping the repository contract narrow preserves this option without committing the project to database infrastructure prematurely.
+
+**Trade-off:** The repository contract must remain narrow, and migration semantics must be designed carefully if another storage implementation is introduced.
 
 ## ADR-007: Use npm workspaces for JavaScript packages
 
@@ -146,11 +156,13 @@ This document records technical decisions made for the architecture foundation. 
 
 **Status:** Accepted
 
-**Decision:** Do not add a command parser, UI framework, database library, dependency-injection framework, or generic repository abstraction until a concrete implementation need is demonstrated.
+**Decision:** Do not add a command parser, UI framework, database library, dependency-injection framework, or additional generic abstraction until a concrete implementation need is demonstrated.
 
-**Rationale:** The product is designed for a solo developer and AI-assisted work. Fewer dependencies reduce maintenance and privacy risk.
+The existing repository contract, configuration service, transaction coordination, and recovery boundaries are approved architectural components with defined responsibilities. They are not speculative abstractions and should not be replaced by overlapping or duplicate mechanisms.
 
-**Trade-off:** Early code may contain small, explicit composition logic that later tools could replace.
+**Rationale:** The product is designed for a solo developer and AI-assisted work. Fewer unnecessary dependencies and abstractions reduce maintenance and privacy risk. Explicit architecture components are retained where they solve identified ownership, persistence, and recovery requirements.
+
+**Trade-off:** Early code may contain small, explicit composition logic that later tools could replace. The approved architecture also requires maintaining clear boundaries between components, but avoids introducing frameworks or duplicate layers without demonstrated value.
 
 ## ADR-016: No mandatory backend, account, or telemetry
 
@@ -158,9 +170,13 @@ This document records technical decisions made for the architecture foundation. 
 
 **Decision:** The architecture has no mandatory backend, account, cloud synchronization, or telemetry.
 
-**Rationale:** This is a product requirement and a privacy boundary.
+Same-device configuration consistency across authorized interfaces belonging to one PriorityX installation is a V1 requirement. These interfaces use the installation's single authoritative configuration service.
 
-**Trade-off:** Cross-device synchronization and remote recovery are intentionally unavailable.
+Independent PriorityX installations on the same device do not automatically share configuration. Local-network synchronization between separate PriorityX installations remains a future capability. Cross-network and cloud synchronization are not currently planned.
+
+**Rationale:** This is a product requirement and a privacy boundary. Keeping configuration local and authoritative within one installation avoids mandatory remote infrastructure while allowing its authorized interfaces to remain consistent.
+
+**Trade-off:** Cross-device synchronization and remote recovery are intentionally unavailable. Separate installations require independent configuration management in V1.
 
 ## Unresolved decisions requiring human review
 

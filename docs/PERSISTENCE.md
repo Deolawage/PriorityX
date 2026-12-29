@@ -89,7 +89,7 @@ Approved storage-location examples:
 - Linux: `~/.local/share/priorityx/`
 - Windows: `%LOCALAPPDATA%\PriorityX\`
 - Android: application-private internal storage.
-- Browser extension: platform-specific extension storage accessed through the authorized configuration-service architecture.
+- Browser extension: platform-specific extension storage may be used only for temporary, non-authoritative configuration caching. Authoritative configuration must be accessed through the authorized configuration-service architecture.
 
 Platform adapters own:
 
@@ -97,6 +97,8 @@ Platform adapters own:
 - Filesystem or extension-storage APIs.
 - Platform-specific permissions.
 - Platform-specific durability behavior.
+
+Browser extension adapters must treat extension storage as a non-authoritative cache and must not independently persist authoritative configuration.
 
 Shared persistence semantics must remain independent of platform-specific paths and APIs.
 
@@ -225,7 +227,7 @@ The approved persistence requirements include the following operations:
 7. Commit revision metadata.
 8. Notify connected interfaces only after successful transaction commitment.
 
-This list establishes the required verification and persistence operations. It does not establish their final crash-consistent execution order.
+This list establishes required verification and persistence operations. It does not establish their final crash-consistent execution order or imply that every operation is an independent commit step.
 
 The exact ordering must be defined by the transaction protocol and governed by the journal's durable commit decision.
 
@@ -268,6 +270,9 @@ Metadata integrity verification covers:
 - Revision ID.
 - Initialization state.
 - Backup metadata.
+- Transaction-journal integrity metadata.
+
+All integrity-relevant metadata must be covered by an appropriate verification mechanism, including metadata required to establish transaction-journal integrity and recovery state.
 
 Metadata integrity must be verified during startup and relevant metadata reads.
 
@@ -283,7 +288,7 @@ The checksum implementation must use a clearly defined representation of the per
 - Exact byte coverage.
 - Exact checksum storage.
 - Exact comparison behavior.
-- Exact metadata checksum coverage.
+- Exact metadata serialization and checksum coverage.
 
 ## 10. Backup Creation and Verification
 
@@ -311,6 +316,19 @@ Restoration verification includes:
 - Associated backup metadata.
 
 An unverified or invalid backup must never be restored.
+
+### 10.1 Revision Handling After Restoration
+
+A successful backup restoration must create a new configuration revision.
+
+- The new integer revision must be greater than the latest committed revision.
+- A new unique revision ID must be generated.
+- Historical revision metadata associated with the selected backup must not replace the current revision metadata.
+- Restoration must be committed through the approved transaction mechanism.
+
+Restoration must not roll the configuration service's revision history backward.
+
+The restored configuration content may originate from an older backup, but its successful restoration represents a new configuration transaction.
 
 ## 11. Backup Retention and Rotation
 
@@ -342,6 +360,10 @@ If sufficient storage is unavailable to create and verify the required backup:
 
 Backup rotation must not delete a backup that is still needed by an unresolved transaction or recovery operation.
 
+Backup rotation and journal retention must coordinate so that recovery-required data remains available until the corresponding transaction is resolved.
+
+An unresolved transaction must not lose access to any backup or verification artifact required to establish its recovery outcome.
+
 The exact coordination between backup rotation and journal retention remains an implementation concern.
 
 `UNRESOLVED IMPLEMENTATION DETAIL`
@@ -351,6 +373,7 @@ The exact coordination between backup rotation and journal retention remains an 
 - Exact backup capacity limit.
 - Exact retry policy.
 - Exact coordination with incomplete transactions.
+- Exact identification and release of recovery-required backup artifacts.
 
 ## 12. Storage Permissions and Encryption
 
@@ -396,6 +419,10 @@ Restoring a backup over corrupted active configuration requires explicit user ap
 
 If no valid backup exists, report failure without silently creating default configuration.
 
+A successful restoration must be treated as a new configuration transaction. It must create a new monotonically increasing integer revision and a new unique revision ID rather than rolling revision metadata back to the historical values associated with the backup.
+
+The restoration must follow the approved transaction and journal protocol.
+
 ### 13.3 Missing Configuration
 
 Missing configuration after successful initialization must not trigger default recreation.
@@ -419,13 +446,23 @@ Existing enforcement may continue using the last successfully validated configur
 If a transaction fails before the journal's durable commit decision:
 
 - The previous valid configuration remains authoritative.
-- No partial update is exposed.
+- An uncommitted candidate must not be treated as authoritative or exposed to interfaces as committed configuration. If persistence operations have already changed persisted artifacts, recovery must reconcile them to the previous committed state according to the approved journal protocol.
 
 The journal's durable commit decision determines whether the transaction committed.
+
+A successful individual file operation does not independently establish transaction commitment.
+
+If a durable commit decision exists, recovery must reconcile the persisted configuration and revision metadata to that committed state rather than treating the transaction as uncommitted.
+
+If no durable commit decision exists, the previous committed configuration remains authoritative.
 
 ## 14. Transaction Journal and Persistence Recovery Boundary
 
 A transaction journal is used for configuration transactions.
+
+Transaction coordination and recovery mechanisms are developed during Stage 6 as independently testable components.
+
+Stage 7 integrates these existing mechanisms into the configuration service. It must not introduce a separate transaction coordinator or reimplement journal handling and recovery behavior.
 
 The journal itself requires:
 
@@ -434,9 +471,19 @@ The journal itself requires:
 
 The journal's durable commit decision determines whether an update committed.
 
+A durable commit decision is authoritative during crash recovery.
+
+Recovery must reconcile active configuration and revision metadata to the state established by that decision.
+
+A transaction with a durable commit decision must not be rolled back merely because the process stopped before completing later persistence or notification operations.
+
+A transaction without a durable commit decision must not be treated as committed merely because some of its individual persistence operations succeeded.
+
 The journal retains the last ten completed transaction records.
 
 Incomplete transaction records must be preserved until recovery is resolved.
+
+Backup rotation must preserve backups and other recovery artifacts required by unresolved transactions.
 
 During recovery, active configuration and revision metadata must be reconciled to the journal's durable commit decision.
 
@@ -448,6 +495,10 @@ If the outcome is ambiguous:
 - Require explicit user intervention.
 - Do not guess.
 - Do not silently discard configuration data.
+
+Automatic transaction reconciliation is separate from restoring an older backup.
+
+Restoring an older backup requires explicit user approval and creates a new monotonically increasing revision with a new unique revision ID.
 
 The exact transaction-journal state machine and crash-consistent commit protocol remain unresolved.
 
@@ -461,6 +512,7 @@ They must be designed and approved before implementation.
 - Exact flush behavior.
 - Exact crash-recovery ambiguity algorithm.
 - Exact ordering between active configuration, revision metadata, journal, and backups.
+- Exact coordination between journal retention and backup rotation.
 
 ## 15. Future Storage Alternatives
 
@@ -522,6 +574,7 @@ The following details remain unresolved:
 - Exact crash-recovery ambiguity algorithm.
 - Exact backup capacity limit.
 - Exact rotation retry behavior.
+- Exact coordination between backup rotation and unresolved transactions.
 - Exact error-code taxonomy.
 - Exact platform permission model.
 - Future selective-encryption mechanism.

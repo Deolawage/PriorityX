@@ -96,6 +96,10 @@ Every communication adapter must authenticate and authorize clients before permi
 
 Localhost alone is not a security boundary.
 
+An independently installed component must establish an authorized relationship with the relevant configuration service before accessing or modifying its configuration.
+
+This is particularly important for browser extensions, which must not become part of an installation merely because they are installed on the same device.
+
 `UNRESOLVED IMPLEMENTATION DETAIL`
 
 - Exact IPC mechanisms.
@@ -104,17 +108,20 @@ Localhost alone is not a security boundary.
 - Message formats.
 - Platform mappings.
 - Exact service API signatures and error codes.
+- Installation registration, pairing, and discovery mechanisms.
 
 ## 4. Configuration Service API Contract
 
 The approved initial logical operations are:
 
 - `getConfiguration()`
-- `updateConfiguration()` for internal complete-replacement cases such as import or restore.
+- `updateConfiguration()` — an internal complete-configuration update operation for cases such as import or restore. It is not a general interface-facing operation.
 - `getServiceStatus()`
 - `getRecoveryStatus()`
 - `restoreBackup()`
 - Change notifications.
+
+`getConfiguration()` must provide the validated authoritative configuration together with its associated persistence revision metadata.
 
 The exact method signatures, arguments, result types, and error codes remain unresolved.
 
@@ -128,6 +135,15 @@ Before requesting approval, the service must identify and verify the selected ba
 
 Restoration must not proceed without approval.
 
+A successful restoration must create a new configuration revision:
+
+- The new integer revision must be greater than the latest committed revision.
+- A new unique revision ID must be generated.
+- Historical revision metadata associated with the selected backup must not replace the current revision metadata.
+- Restoration must be committed through the approved transaction mechanism.
+
+Restoration changes the configuration content to an earlier state, but the restoration itself is a new configuration transaction.
+
 ## 5. Dedicated Authorized Configuration Commands
 
 Dedicated authorized commands are the interface-facing operations.
@@ -139,6 +155,13 @@ Dedicated authorized commands are the interface-facing operations.
 
 Interface-facing operations must use dedicated commands rather than arbitrary partial configuration replacement.
 
+Examples include:
+
+- `addDomain()`
+- `removeDomain()`
+- `setProtectionMode()`
+- `updateSchedule()`
+
 The service applies authorized commands internally and validates the complete resulting configuration before persistence.
 
 The exact command names, payloads, authorization mapping, and error behavior remain unresolved.
@@ -149,7 +172,7 @@ Authentication and authorization use OS-backed mechanisms where supported.
 
 Approved security constraints:
 
-- Process identity verification is required.
+- Process or component identity must be verified where platform capabilities permit.
 - Role-based permissions are required.
 - Least-privilege access is required.
 - Platform-specific security adapters are required.
@@ -161,9 +184,9 @@ Initial permission direction:
 
 | Component | Initial permission direction |
 |---|---|
-| CLI | Read/write |
-| Dashboard | Read/write |
-| Browser extension | Read and request authorized changes |
+| CLI | Read and request authorized configuration changes |
+| Dashboard | Read and request authorized configuration changes |
+| Browser extension | Read configuration and request authorized changes |
 | Enforcement engine | Read-only |
 
 Authentication identifies the requesting client.
@@ -188,7 +211,7 @@ An authenticated and authorized client must not bypass explicit user approval wh
 
 One authoritative configuration service instance is active per installation.
 
-Additional launches connect to the existing instance.
+Additional launches connect to the existing instance where possible.
 
 Process-level locking prevents competing instances from becoming authoritative owners.
 
@@ -215,7 +238,7 @@ Each update must identify the revision on which it is based.
 
 The configuration service checks the expected revision before applying the update.
 
-A stale client must retrieve the latest authoritative configuration and resolve its intended change against that state.
+A stale client must retrieve the latest authoritative configuration and resolve its intended change against that state before retrying.
 
 `UNRESOLVED IMPLEMENTATION DETAIL`
 
@@ -251,15 +274,15 @@ Revision metadata is maintained separately from the V1 configuration schema.
 
 Configuration updates use atomic transactions.
 
-The approved logical transaction sequence is:
+The approved logical update process includes:
 
 1. Verify authorization.
 2. Check the expected revision.
 3. Apply the requested operation to a copy of the configuration.
 4. Validate the complete resulting configuration.
-5. Persist safely.
-6. Commit the new revision and revision ID.
-7. Notify interfaces.
+5. Submit the validated candidate and transaction data to the approved lower-level transaction mechanism.
+6. Complete persistence and revision commitment according to the journal-controlled transaction protocol.
+7. Notify interfaces only after successful transaction commitment.
 
 The transaction journal's durable commit decision is authoritative.
 
@@ -267,25 +290,51 @@ The successful completion of an individual persistence operation does not indepe
 
 If a crash occurs after the journal records its durable commit decision but before all persisted artifacts are reconciled, recovery must complete reconciliation according to that committed decision.
 
-If the durable commit decision was not established, the previous valid configuration remains authoritative.
+If the durable commit decision was not established, the previous committed configuration remains authoritative.
 
 If a transaction fails before the journal's durable commit decision:
 
-- The previous valid configuration remains authoritative.
-- No partial update is exposed.
+- The previous committed configuration remains authoritative.
+- No partial update is exposed as committed configuration.
 
 Active configuration, revision metadata, backups, and journal state must be reconciled according to the journal's durable commit decision during recovery.
 
-The exact crash-consistent ordering is not yet approved.
+### 10.1 Transaction Coordination Boundary
+
+The transaction journal and recovery machinery are lower-level persistence components.
+
+Under the approved incremental implementation sequence:
+
+- Stage 6 implements and tests transaction coordination and recovery independently of the completed configuration service.
+- Stage 6 must provide the transaction capabilities required by the later configuration service.
+- The lower-level transaction component receives validated persistence operations and transaction data through explicitly defined interfaces.
+- Stage 7 integrates the configuration service with the reviewed transaction and recovery components.
+- The configuration service must not independently reimplement the journal or its recovery responsibilities.
+
+Responsibility boundaries:
+
+| Component | Responsibility |
+|---|---|
+| Configuration service | Authorized commands, configuration business rules, expected-revision checks, candidate creation, and complete configuration validation |
+| Transaction coordination and recovery component | Transaction execution, journal-controlled commitment, and interrupted-transaction reconciliation |
+| Repository | Persistence operations, configuration and revision storage, backups, journal records, and recovery-related storage access |
+| Platform adapters | Platform-specific communication, authentication, and authorization integration |
+
+The repository does not become the transaction coordinator or configuration service.
+
+The exact internal component boundaries and interfaces remain subject to implementation design and review.
+
+The exact crash-consistent ordering is not yet approved. It must be formally specified and tested before transaction implementation begins.
 
 `UNRESOLVED IMPLEMENTATION DETAIL`
 
 - Exact transaction boundary.
 - Exact journal state machine.
 - Exact commit protocol.
-- Exact rollback behavior.
+- Exact rollback and reconciliation behavior.
 - Exact ordering between configuration, revision metadata, journal, and backup.
 - Exact durability guarantees.
+- Exact interfaces between the configuration service and transaction component.
 
 ## 11. Notifications and Revision Reconciliation
 
@@ -293,7 +342,7 @@ Configuration change notifications are best-effort.
 
 Notifications:
 
-- Occur after successful commits.
+- Occur after successful transaction commitment.
 - Signal that configuration may have changed.
 - Do not contain or replace authoritative configuration.
 
@@ -372,6 +421,7 @@ When the configuration service is unavailable:
 - Cached configuration may be outdated.
 - Cached configuration must not be treated as authoritative.
 - Offline interfaces cannot commit configuration changes.
+- Offline modifications and deferred synchronization are not supported.
 
 Existing enforcement continues using the last successfully validated configuration.
 
@@ -478,9 +528,15 @@ Restart must not bypass startup validation or transaction recovery.
 
 ## 18. Same-Device and Future Synchronization Scope
 
-Same-device synchronization is a V1 requirement.
+Same-device configuration consistency is a V1 requirement.
 
-Connected PriorityX interfaces on the same installation must use the authoritative configuration service and reconcile against authoritative revision state.
+Connected PriorityX interfaces belonging to the same installation must use its authoritative configuration service and reconcile against authoritative revision state.
+
+Being installed on the same physical device does not automatically make a component part of an installation.
+
+Multiple independent PriorityX installations on the same device are not automatically synchronized or considered one configuration authority.
+
+Independently installed components, including browser extensions, must establish an authorized relationship with the relevant configuration service before accessing its configuration.
 
 Local-network synchronization between separate PriorityX installations is a future capability.
 
@@ -488,11 +544,12 @@ Mandatory cloud synchronization is not planned.
 
 No mandatory accounts, internet connectivity, or telemetry are introduced.
 
-Same-device synchronization and local-network synchronization are separate capabilities.
+Same-installation consistency, local-network synchronization, and cloud synchronization are separate capabilities.
 
 `UNRESOLVED IMPLEMENTATION DETAIL`
 
 - Exact same-device transport.
+- Exact installation registration and pairing mechanism.
 - Exact notification and reconciliation mechanism.
 - Exact local-network synchronization boundary.
 - Exact future conflict-resolution behavior.
@@ -537,6 +594,8 @@ schedule
 
 Existing architecture wording must be clarified to use the authoritative V1 schema.
 
+Persistence metadata, revision information, initialization state, checksums, backup metadata, and transaction journal records remain separate from the strict V1 configuration object.
+
 ### 20.2 Migration Wording
 
 Existing documentation may imply migration occurs during loading.
@@ -561,16 +620,19 @@ The exact need for a separate `TextStorage` port remains unresolved.
 
 Shared core domain logic remains independent of persistence mechanisms.
 
+The repository must support the persistence responsibilities required by the approved architecture without becoming the configuration service or transaction coordinator.
+
 ### 20.4 Synchronization Terminology
 
 ADR-016 describes mandatory cloud synchronization as unavailable.
 
-The PRD requires same-device synchronization as V1 and local-network synchronization as future scope.
+The PRD requires same-device configuration consistency within one installation as V1 and local-network synchronization between separate installations as future scope.
 
 Existing documentation must distinguish:
 
-- Same-device interfaces.
-- Local-network installations.
+- Same-device interfaces belonging to the same installation.
+- Multiple independent installations on the same device.
+- Local-network synchronization between separate installations.
 - Mandatory cloud synchronization.
 
 ## 21. Remaining Unresolved Implementation Details
@@ -594,8 +656,10 @@ The following details remain unresolved:
 - Exact notification transport.
 - Exact reconciliation protocol.
 - Exact revision-check scheduling and backoff parameters.
-- Exact same-device synchronization transport.
+- Exact same-device installation registration and transport.
+- Exact interfaces between the configuration service and transaction component.
 - Exact local-network synchronization boundary.
+- Exact transaction state machine and commit protocol.
 - Exact error-code taxonomy.
 
 These items must not be treated as approved implementation decisions.

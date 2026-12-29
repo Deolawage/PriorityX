@@ -185,6 +185,12 @@ A restoration operation is a configuration change and must be coordinated with t
 
 Restoration must not bypass revision checks, integrity verification, authorization, or transaction-journal requirements.
 
+Transaction coordination and recovery mechanisms are developed during Stage 6 as independently testable components.
+
+Stage 7 integrates these existing mechanisms into the configuration service. It must not introduce a separate transaction coordinator or reimplement journal handling and recovery behavior.
+
+The user-approved backup restoration workflow must use the established transaction mechanisms when integrated into the configuration service.
+
 `UNRESOLVED IMPLEMENTATION DETAIL`
 
 - Exact approval mechanism.

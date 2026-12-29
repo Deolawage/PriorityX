@@ -268,6 +268,10 @@ If no valid backup exists, the system must report failure without silently creat
 - Rotation must not delete the current valid active configuration.
 - Rotation must not interrupt an active transaction.
 - Unresolved transactions must not cause required recovery data to be deleted.
+- The five-backup limit applies to ordinary retained configuration backups. Any backup or recovery artifact required by an unresolved transaction must be preserved, even if doing so temporarily increases the number of stored backup artifacts beyond five.
+- Once the transaction has been successfully resolved and the associated recovery artifacts are no longer required, normal backup retention and rotation rules may resume.
+
+
 
 ### Unresolved details
 
@@ -948,8 +952,8 @@ If the transaction state is ambiguous:
 ### Unresolved details
 
 - Recovery decision table.
-- Journal state interpretation.
 - Ambiguity classification.
+- Journal state interpretation.
 - Active configuration reconciliation.
 - Revision metadata reconciliation.
 - User intervention workflow.
@@ -967,7 +971,6 @@ If the transaction state is ambiguous:
 - Recovery must use the journal to determine whether an interrupted transaction committed or remained incomplete.
 - The commit protocol must explicitly account for crashes between updates to different persisted files.
 - The protocol must be formally specified and tested before implementation.
-
 ### Unresolved details
 
 - Exact transaction states.
@@ -1058,8 +1061,8 @@ The V1 architecture therefore combines integrity checks with restrictive operati
 
 Atomic file replacement protects individual file replacement operations where supported.
 
-It does not independently guarantee:
 
+It does not independently guarantee:
 - Power-loss durability.
 - Atomic updates across multiple files.
 - Consistency between configuration and revision metadata.
@@ -1083,7 +1086,7 @@ A separate enforcement safety policy must define those behaviours.
 
 The approved synchronization scope is:
 
-- Same-device configuration consistency: V1 requirement.
+- Same-device configuration consistency across authorized interfaces belonging to the same PriorityX installation: V1 requirement.
 - Local-network synchronization between separate PriorityX installations: future capability.
 - Mandatory cloud synchronization: not planned.
 - Mandatory accounts or external backend: not planned.
@@ -1105,12 +1108,12 @@ Examples may include:
 
 The following constraints apply:
 
+- The exact installation registration, pairing, and discovery mechanisms remain implementation details to be specified in the supporting architecture documents.
 - Components belonging to the same installation must use its single authoritative configuration service.
 - An interface does not become part of an installation merely because it is installed on the same device.
 - Independently installed components must establish an authorized relationship with the configuration service before accessing its configuration.
 - A browser extension must not create an independent authoritative configuration simply because its platform provides separate extension storage.
 - Multiple independent PriorityX installations on the same device are not automatically considered one configuration authority.
-- The exact installation registration, pairing, and discovery mechanisms remain implementation details to be specified in the supporting architecture documents.
 
 This definition establishes the logical ownership boundary without prematurely selecting platform-specific installation or registration mechanisms.
 
@@ -1223,11 +1226,27 @@ Phase 4.2 is complete only when:
 | Item | Status |
 |---|---|
 | Decisions 4.2.1–4.2.40 | Approved |
-| Canonical decision register | Revised full draft awaiting final review |
-| `docs/PERSISTENCE.md` | Draft awaiting review |
-| `docs/CONFIGURATION-SERVICE.md` | Draft awaiting review |
-| `docs/RECOVERY.md` | Draft awaiting review |
-| Phase 4.2 | In progress |
-| Phase 4.3 implementation | Not started |
+| Canonical decision register (`PHASE-4.2-DECISIONS.md`) | Approved |
+| `docs/PERSISTENCE.md` | Reviewed and approved |
+| `docs/CONFIGURATION-SERVICE.md` | Reviewed and approved |
+| `docs/RECOVERY.md` | Reviewed and approved |
+| `ARCHITECTURE.md` | Reviewed and approved |
+| `DEVELOPMENT.md` | Reviewed and approved |
+| `SECURITY.md` | Reviewed and approved |
+| `PRD.md` | Reviewed and approved |
+| `DECISIONS.md` | Reviewed and approved |
+| Final cross-document audit | Completed; minor documentation corrections pending |
+| Phase 4.2 | In progress — awaiting final corrections and explicit phase approval |
+| Phase 4.3 implementation | Not started; not authorized |
+
+The individual architectural decisions and supporting documents have been reviewed and approved.
+
+The final cross-document audit found no material architectural contradictions. The identified documentation corrections have now been incorporated and verified.
+
+All documented Phase 4.2 requirements are satisfied. The phase remains in progress pending explicit user approval of Phase 4.2 as a whole.
+
+Approval of individual architectural decisions and supporting documents does not independently constitute approval of the entire phase.
+
+Phase 4.3 implementation must not begin until the user has explicitly approved Phase 4.2.
 
 **End of Phase 4.2 decision register.**

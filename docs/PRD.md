@@ -31,15 +31,17 @@ A person who wants to reduce access to distracting or harmful websites on device
 
 ### Assumed usage
 
-- A user may operate one or more interfaces on one device.
+- A user may operate one or more interfaces belonging to the same PriorityX installation on one device.
+- Authorized interfaces belonging to the same installation share one authoritative configuration.
+- Separate PriorityX installations on the same device are independent unless a future synchronization capability explicitly connects them.
 - Local data belongs to the user and remains on the device unless the user explicitly exports or shares it.
 - Protection may be intentionally bypassable by the same user; PriorityX is not a security boundary against a determined administrator or device owner.
 
 ## 3. Product principles
 
 - **Local-first:** all core behavior and persistence work offline.
-- **Privacy-by-default:** no telemetry, account, cloud synchronization, or remote configuration.
--**Configuration consistency:** supported interfaces must use a consistent configuration model and reflect changes made through other connected interfaces.
+- **Privacy-by-default:** no telemetry, account, mandatory cloud synchronization, or remote configuration.
+- **Configuration consistency:** authorized interfaces belonging to the same PriorityX installation use one authoritative configuration and reflect committed changes made through other authorized interfaces.
 - **Explicit control:** protection changes are user-initiated and understandable.
 - **Platform honesty:** filtering behavior must reflect the real capabilities of each platform.
 - **Small core:** shared logic contains domain policy and state, not browser or Android APIs.
@@ -116,11 +118,16 @@ The initial persistence format is local JSON.
 The product must:
 
 - Read and write a complete configuration atomically where the platform permits.
-- Validate data before applying it.
-- Preserve a recoverable copy or backup when a write fails.
-- Support schema/version migration.
-- Keep persistence behind an interface so SQLite can replace JSON later.
+- Validate configuration data before applying it.
+- Preserve and verify recoverable copies or backups according to the persistence and recovery requirements.
+- Detect corrupted or invalid configuration data.
+- Avoid silently recreating default configuration after a previously initialized installation loses or corrupts its configuration.
+- Provide a recovery path when configuration corruption or interrupted persistence operations prevent normal operation.
+- Require explicit user approval before restoring an older backup.
+- Reject stale configuration updates rather than silently overwriting newer committed changes.
+- Keep persistence behind an interface so SQLite can replace JSON later if justified.
 
+Configuration schema changes must be handled through explicitly designed and validated migration procedures. Unsupported or invalid configuration versions must not be silently accepted or rewritten.
 
 The initial implementation must not require a database server.
 
@@ -141,7 +148,8 @@ The initial implementation must not require a database server.
 - Use HTML, CSS, and vanilla JavaScript.
 - Use Webpack only for bundling and development tooling.
 - Communicate with shared core modules through an adapter.
-- Not require a server or account.
+- Not require a server or account as a mandatory cloud dependency.
+- Use the authorized configuration service for configuration access and changes rather than maintaining an independent authoritative configuration.
 
 The web dashboard is a management interface. It does not itself enforce filtering unless paired with a platform-specific enforcement mechanism.
 
@@ -152,6 +160,7 @@ The web dashboard is a management interface. It does not itself enforce filterin
 - Keep Android filtering and policy enforcement in Kotlin or Android-specific adapters.
 - Keep shared domain logic in JavaScript ES Modules where a bridge is practical.
 - Do not assume Android VPN filtering can reuse browser-extension filtering code.
+- Access authoritative configuration through the authorized configuration-service boundary.
 
 Android filtering is subject to Android permissions, VPN APIs, foreground-service rules, battery constraints, and OEM behavior.
 
@@ -162,33 +171,43 @@ Android filtering is subject to Android permissions, VPN APIs, foreground-servic
 - Use shared policy evaluation where practical.
 - Respect browser permission and manifest restrictions.
 - Clearly state which browser traffic is covered.
+- Access authoritative configuration through an authorized relationship with the relevant PriorityX installation.
+- Treat extension-local configuration storage as temporary, non-authoritative cache rather than an independent source of truth.
 
 The extension cannot control traffic outside its browser profile or outside the APIs granted by its manifest.
 
-
 ### 5.5 Configuration Synchronisation
 
-PriorityX must provide a consistent configuration experience across its supported interfaces.
+PriorityX must provide a consistent configuration experience across authorized interfaces belonging to the same PriorityX installation.
 
-When a user creates, modifies, or removes a domain, blocklist, schedule, or protection setting through one interface, the change should automatically propagate to other connected PriorityX interfaces on the same device.
+When a user creates, modifies, or removes a domain, blocklist, schedule, or protection setting through one authorized interface, the committed change must become available to other authorized interfaces belonging to that same installation.
 
 Requirements:
 
 - Maintain a consistent configuration format across interfaces.
-- Avoid conflicting independent configurations.
-- Notify connected interfaces when configuration changes.
-- Validate incoming configuration before applying it.
+- Maintain one authoritative configuration owner per installation.
+- Prevent interfaces from independently maintaining conflicting authoritative configurations.
+- Route configuration changes through authorized configuration operations.
+- Validate configuration changes before committing them.
+- Detect stale updates and reject changes based on outdated revisions.
+- Notify connected interfaces when configuration changes have been committed.
+- Treat notifications as best-effort signals rather than guaranteed delivery.
+- Reconcile configuration state when an interface reconnects or detects that its cached revision may be outdated.
+- Periodically check for newer configuration revisions when notifications are unavailable.
+- Initially use a 30-second periodic revision check, subject to later performance evaluation.
+- Clearly indicate when an interface is displaying outdated or unavailable configuration.
 - Handle unavailable interfaces without losing committed changes.
-- Avoid mandatory cloud infrastructure or external synchronisation services.
-- Provide a clear indication when an interface is displaying outdated configuration.
+- Permit read-only access to cached configuration when the authoritative service is unavailable, while clearly identifying the data as potentially stale.
+- Do not accept offline configuration changes for later automatic synchronization.
+- Avoid mandatory cloud infrastructure or external synchronization services.
 
-Same-device synchronisation is a V1 requirement.
+Same-installation configuration consistency is a V1 requirement.
 
-Local-network synchronisation between multiple PriorityX installations is a planned future capability and must be addressed in the architecture.
+Separate PriorityX installations on the same device are not automatically synchronized. Local-network synchronization between multiple installations is a planned future capability and must be addressed separately in the architecture.
 
-Cross-network and cloud synchronisation are not currently planned.
+Cross-network and cloud synchronization are not currently planned.
 
-The implementation architecture must be reviewed before selecting a synchronisation mechanism.
+The implementation architecture must be reviewed before selecting or changing a synchronization mechanism.
 
 ## 6. Functional acceptance criteria
 
@@ -198,7 +217,11 @@ The architecture foundation is complete when:
 - Shared logic has no imports from browser, Android, Node.js, or extension APIs.
 - Platform-specific filtering implementations are separate.
 - Every interface has a defined communication path to shared logic.
+- Configuration ownership and authorized access paths are defined.
 - JSON persistence is represented by a replaceable repository boundary.
+- Persistence and configuration-service responsibilities are clearly separated.
+- Transaction coordination and recovery responsibilities are defined.
+- Configuration revision and conflict-handling requirements are documented.
 - CLI command and interactive-mode architecture is explicit.
 - Security, privacy, risks, limitations, and roadmap are documented.
 
@@ -214,7 +237,8 @@ Feature implementation is intentionally out of scope for this phase.
 - Browser extension implementation.
 - A comprehensive adult-content list.
 - A security product intended to resist a determined device administrator.
-- Remote configuration or list updates.
+- Remote configuration or mandatory remote list updates.
+- Automatic synchronization between independent PriorityX installations in V1.
 
 ## 8. Open product questions
 
